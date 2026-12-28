@@ -1,0 +1,10 @@
+# the settings, the token and the state never belong here
+config.json
+*token*
+.env
+.env.*
+*.env
+*.key
+data/
+state.json*
+node_modules/

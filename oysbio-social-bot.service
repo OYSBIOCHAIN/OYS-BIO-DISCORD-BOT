@@ -1,0 +1,63 @@
+# The bot as a service: a user of its own without rights, no open port, and no access to private networks.
+# Code and config.json in /opt/oysbio-social-bot, the token in /etc/oysbio-social-bot/token (root, mode 600).
+[Unit]
+Description=OysBio social bot for Discord
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=30min
+StartLimitBurst=5
+
+[Service]
+Type=exec
+DynamicUser=yes
+StateDirectory=oysbio-social-bot
+StateDirectoryMode=0700
+WorkingDirectory=/opt/oysbio-social-bot
+LoadCredential=discord-token:/etc/oysbio-social-bot/token
+Environment="NODE_OPTIONS=--max-old-space-size=64"
+ExecStart=/usr/bin/env node /opt/oysbio-social-bot/bot.mjs
+Restart=on-failure
+RestartSec=30s
+# 78: the token or a setting is wrong, and trying again would not help
+RestartPreventExitStatus=78
+TimeoutStopSec=10s
+UMask=0077
+
+MemoryMax=180M
+CPUQuota=25%
+TasksMax=32
+LimitCORE=0
+
+# the public internet and the DNS resolver of this machine; add your resolver if it is in a private network
+IPAddressAllow=127.0.0.53
+IPAddressDeny=localhost link-local multicast 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 fc00::/7
+SocketBindDeny=any
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RemoveIPC=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target
