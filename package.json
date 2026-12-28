@@ -1,8 +1,8 @@
 {
   "name": "oysbio-discord-bot",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "A small Discord bot that posts your new Medium articles and X posts in one channel. No administrator, no API keys, no dependencies.",
+  "description": "A small Discord bot that posts your new Medium articles, X posts and GitHub releases in one channel. No administrator, no API keys, no dependencies.",
   "license": "MIT",
   "homepage": "https://oys.bio",
   "repository": { "type": "git", "url": "git+https://github.com/OYSBIOCHAIN/OYS-BIO-DISCORD-BOT.git" },

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Posts new Medium articles and new posts on X in one Discord channel.
+// Posts new Medium articles, new posts on X and new releases on GitHub in one Discord channel.
 //   node bot.mjs          runs until it is stopped
 //   node bot.mjs check    looks only: settings, permissions, and what is online now
 //   node bot.mjs test     posts the newest link once, to see it in the channel
@@ -52,7 +52,7 @@ function run(config, discord, feeds) {
   };
   process.on('SIGTERM', () => stop('asked to stop', 0));
   process.on('SIGINT', () => stop('asked to stop', 0));
-  log(`started: ${feeds.names.join(' and ')}, every ${config.everyMinutes} minutes`);
+  log(`started: ${feeds.names.join(', ')}, every ${config.everyMinutes} minutes`);
   timer = setTimeout(turn, 0);
 }
 
@@ -80,7 +80,7 @@ async function test(discord, feeds) {
     try { item = (await feeds.read(kind)).find((i) => !i.reply); } catch (e) { log(`WARN: ${feeds.label(kind)}: ${e.message}`); }
     if (!item) continue;
     if (kind === 'x' && !await feeds.isAuthor(item.id)) throw new Error('X names another author for this post');
-    await discord.post(`${feeds.title(kind)}\n${item.link}`, `test-${item.id}`.slice(0, 25));
+    await discord.post(`${feeds.title(kind, item.link)}\n${item.link}`, `test-${item.id}`.slice(0, 25));
     return log(`posted ${item.link}`);
   }
   throw new Error('there is nothing online to post');

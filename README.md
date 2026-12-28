@@ -1,10 +1,10 @@
 # OysBio social bot for Discord
 
-A small bot that posts your new **Medium** articles and your new posts on **X** in one Discord channel. It does nothing
-else: it reads no commands, manages no members and changes no settings of your server.
+A small bot that posts your new **Medium** articles, your new posts on **X** and new **GitHub** releases in one Discord
+channel. It does nothing else: it reads no commands, manages no members and changes no settings of your server.
 
 - **No administrator.** It needs four permissions in one channel. If somebody gives it Administrator, it refuses to post.
-- **No paid API.** Medium has a public feed. Posts on X are listed by [FxTwitter](https://github.com/FxEmbed/FxEmbed), a free
+- **No paid API.** Medium has a public feed, and GitHub shows public releases without a token. Posts on X are listed by [FxTwitter](https://github.com/FxEmbed/FxEmbed), a free
   service of a third party, and X itself is asked who wrote a post before its link goes out.
 - **No dependencies.** Node.js 22 or newer, nothing to install from npm, no open port.
 - **No double posts.** A link that somebody already pasted by hand is not posted again, also not after a restart.
@@ -69,6 +69,7 @@ nano config.json
 | `channelId` | The channel. In Discord turn on **Advanced > Developer Mode**, right-click the channel, **Copy Channel ID** |
 | `medium` | `"@yourname"`, the name of a publication, or `null` for no Medium |
 | `x.name`, `x.id` | The account name without @, and its number; or `"x": null` for no X |
+| `github` | A list of 1 to 10 public repositories, `["owner/name"]`, or `null` for no GitHub |
 | `everyMinutes` | How often it looks, 15 to 1440. 60 is a good value and polite to the free services |
 
 The number of an X account stays the same when its name changes hands, so the bot checks both. This shows it as `"id"`:
@@ -106,11 +107,11 @@ journalctl -u oysbio-social-bot -f
 
 | | |
 |---|---|
-| Posted | New articles with at least one topic, and new original posts of the account |
-| Left out | Replies, reposts, answers to other people's stories, anything older than 7 days, posts that X names as somebody else's |
+| Posted | New articles with at least one topic, new original posts of the account, and new releases of the repositories |
+| Left out | Drafts and pre-releases, replies, reposts, answers to other people's stories, anything older than 7 days, posts that X names as somebody else's |
 | Limits | At most 3 messages at a time and 10 in 24 hours for each source |
 | Pings | Nobody. The bot switches all mentions off |
-| Kept on disk | Ids, times and links of your public posts. No messages, no members, no token |
+| Kept on disk | Ids, times and links of your public posts and releases. No messages, no members, no token |
 
 ## When something is wrong
 
@@ -122,6 +123,8 @@ journalctl -u oysbio-social-bot -f
 | `the bot still needs in the channel: …` | Allow the named permissions in the settings of the channel |
 | `the token is not accepted` | Reset the token in the Developer Portal and save the new one in the token file |
 | `X: an error (404)` or `(500)` | FxTwitter has a problem. The bot tries again by itself, at least every two hours |
+| `GitHub …: an error (404)` | The repository is private, or its name in `config.json` is wrong |
+| `GitHub …: too many requests` | GitHub answers 60 questions an hour for one address. The bot waits; a larger `everyMinutes` helps |
 | `Message Content Intent is off` | Turn it on in the Developer Portal, page **Bot** |
 
 ## Tests
@@ -130,7 +133,7 @@ journalctl -u oysbio-social-bot -f
 npm test
 ```
 
-They use a made-up Medium, X and Discord on your own machine, no token and no network.
+They use a made-up Medium, X, GitHub and Discord on your own machine, no token and no network.
 
 ## Security and license
 
@@ -138,6 +141,6 @@ Found a security problem? Please report it privately: [SECURITY.md](SECURITY.md)
 
 The code is under the [MIT License](LICENSE): use it, change it, share it, and keep the license text with it. It comes without any
 warranty. The OYS BIO CHAIN name and logo are trademarks of OysBio and are not part of that license. This project is not
-affiliated with Discord, X, Medium or FxTwitter.
+affiliated with Discord, X, Medium, GitHub or FxTwitter.
 
 Made by [OysBio](https://oys.bio).

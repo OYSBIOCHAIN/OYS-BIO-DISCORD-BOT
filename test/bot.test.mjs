@@ -7,11 +7,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkConfig, readConfig, readToken } from '../lib/config.mjs';
 import { createDiscord, rightsIn } from '../lib/discord.mjs';
-import { createFeeds, readAuthor, readMedium, readPosts } from '../lib/feeds.mjs';
+import { createFeeds, readAuthor, readMedium, readPosts, readReleases } from '../lib/feeds.mjs';
 import { createLog } from '../lib/log.mjs';
 import { createSocial, isIn } from '../lib/social.mjs';
 import { openState } from '../lib/state.mjs';
-import { CONFIG, MIN, TOKEN, article, articleLink, fakeWorld, feed, flake, hex, oembed, post, timeline } from './fake.mjs';
+import { CONFIG, MIN, TOKEN, article, articleLink, fakeWorld, feed, flake, hex, oembed, post, release, timeline } from './fake.mjs';
 
 const X = CONFIG.x;
 const onX = (id) => `New on X\nhttps://x.com/yourname/status/${id}`;
@@ -69,6 +69,14 @@ test('a link is recognised in every form', () => {
   for (const content of [`https://x.com/a/status/${id}?s=20`, `look\nhttps://twitter.com/i/web/status/${id}`, `<https://fxtwitter.com/a/status/${id}>`]) assert.ok(isIn([{ content }], id), content);
   assert.ok(isIn([{ embeds: [{ url: `https://x.com/a/status/${id}` }] }], id)); assert.ok(isIn([{ message_snapshots: [{ message: { content: id } }] }], id));
   assert.ok(!isIn([{ content: `${id}1` }, { content: `1${id}` }, {}, null], id));
+});
+
+test('GitHub: only finished releases of this repository, and the link is built here', () => {
+  const T = 1_780_000_000_000; const R = 'some-one/tool.js';
+  const all = readReleases(JSON.stringify([release(R, 1, 'v1.0.0', T - 9 * MIN), release(R, 2, 'v1.1.0', T), release(R, 3, 'v2', T, { draft: true }), release(R, 4, 'v2', T, { prerelease: true }), release(R, 5, '../../x', T), release(R, 6, '@everyone', T), release(R, 7, 'v3', T + 99 * MIN), release('other/tool', 8, 'v9', T)]), 'Some-One/tool.js', T);
+  assert.deepEqual(all.map((r) => r.link), ['v1.1.0', 'v1.0.0'].map((t) => `https://github.com/Some-One/tool.js/releases/tag/${t}`));
+  assert.deepEqual(readReleases('[]', R, T), []); for (const bad of ['', '{}', 'null', '{"message":"Not Found"}', JSON.stringify([release('other/tool', 1, 'v1', T)])]) assert.throws(() => readReleases(bad, R, T));
+  const mark = `${R}/releases/tag/v1.1.0`; assert.ok(isIn([{ content: `see https://github.com/Some-One/tool.js/releases/tag/v1.1.0.` }], mark)); assert.ok(!isIn([{ content: `https://github.com/${mark}-rc.1 https://github.com/${mark}.1 https://github.com/${mark}1` }], mark));
 });
 
 // ---------------------------------------------------------------- posting
@@ -134,6 +142,19 @@ test('a post that X names as another account\'s is never posted; one without a c
   await w.wait(120); assert.deepEqual(w.store.state.waiting, []); assert.ok(!w.sent().some((s) => s.includes(never)));
 }));
 
+const REPOS = ['some-one/tool', 'some-one/site'];
+test('releases: each repository on its own, what is there at the start is not posted, and a new one goes out once', using(async (w) => {
+  w.releases['some-one/tool'] = [release('some-one/tool', 100001, 'v1.0.0', w.T0 - MIN)]; await w.wait(0); await w.wait(); assert.deepEqual(w.sent(), []);
+  w.releases['some-one/tool'].unshift(release('some-one/tool', 100002, 'v1.1.0', w.now)); w.releases['some-one/site'] = { status: 404 };
+  await w.wait(); w.boot(); await w.wait(); assert.deepEqual(w.sent(), ['New release: tool v1.1.0\nhttps://github.com/some-one/tool/releases/tag/v1.1.0']); assert.ok(w.posts.every((p) => p.nonce.length <= 25)); assert.ok(w.logs.includes('GitHub some-one/site: an error (404)')); assert.deepEqual([...new Set(w.asked)], ['api.github.com']);
+  w.messages.unshift({ author: { id: '777' }, content: 'out now https://github.com/some-one/tool/releases/tag/v1.2.0' }); w.releases['some-one/tool'].unshift(release('some-one/tool', 100003, 'v1.2.0', w.now)); await w.wait(); assert.equal(w.posts.length, 1, 'pasted by hand already');
+  w.releases['some-one/tool'] = { status: 403, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(w.now / 1000 + 5 * 3600) } }; const n = w.asked.length; w.releases['some-one/site'] = []; for (let k = 0; k < 4; k++) await w.wait(); assert.ok(w.logs.includes('GitHub some-one/tool: too many requests (403)')); assert.ok(w.asked.length - n <= 5);
+}, { ...CONFIG, medium: null, x: null, github: REPOS }));
+test('a state file of version 1.0 keeps what it knows when GitHub is added', using(async (w) => {
+  await w.wait(0); w.boot({ ...CONFIG, github: REPOS }); assert.equal(w.store.state.medium.ready, true); assert.equal(w.store.state[REPOS[0]].ready, false);
+  w.feed = feed(article(3, w.now)); await w.wait(); assert.deepEqual(w.sent(), [onMedium(3)]); w.boot(); assert.deepEqual(Object.keys(w.store.state), ['medium', 'x', 'waiting']);
+}));
+
 // ---------------------------------------------------------------- permissions
 test('an administrator bot posts nothing, and says why; without Administrator the waiting post goes out', using(async (w) => {
   await w.wait(0); w.x = timeline(post(flake(w.T0 + MIN)));
@@ -168,8 +189,8 @@ test('one source alone works, and the other is never asked', using(async (w) => 
   await w.wait(0); w.feed = feed(article(3, w.now)); await w.wait(); assert.deepEqual(w.sent(), [onMedium(3)]); assert.deepEqual([...new Set(w.asked)], ['medium.com']);
 }, { ...CONFIG, x: null }));
 test('settings: clear refusals, and the example must be filled in first', () => {
-  assert.deepEqual(checkConfig({ channelId: CONFIG.channelId, medium: 'some-journal' }), { channelId: CONFIG.channelId, medium: 'some-journal', x: null, everyMinutes: 60 });
-  for (const bad of [null, [], {}, { ...CONFIG, channelId: 5 }, { ...CONFIG, medium: '../x' }, { ...CONFIG, medium: null, x: null }, { ...CONFIG, x: { name: '@a', id: '1' } }, { ...CONFIG, x: { name: 'a' } }, { ...CONFIG, x: { name: 'a', id: 2128134340941172737 } }, { ...CONFIG, everyMinutes: 1 }, { ...CONFIG, token: 'x' }]) assert.throws(() => checkConfig(bad), /config\.json/);
+  assert.deepEqual(checkConfig({ channelId: CONFIG.channelId, medium: 'some-journal' }), { channelId: CONFIG.channelId, medium: 'some-journal', x: null, github: null, everyMinutes: 60 });
+  for (const bad of [null, [], {}, { ...CONFIG, channelId: 5 }, { ...CONFIG, medium: '../x' }, { ...CONFIG, medium: null, x: null }, { ...CONFIG, x: { name: '@a', id: '1' } }, { ...CONFIG, x: { name: 'a' } }, { ...CONFIG, x: { name: 'a', id: 2128134340941172737 } }, { ...CONFIG, github: 'a/b' }, { ...CONFIG, github: [] }, { ...CONFIG, github: ['a'] }, { ...CONFIG, github: ['a/..'] }, { ...CONFIG, github: ['a/b/c'] }, { ...CONFIG, github: ['a/b', 'A/B'] }, { ...CONFIG, everyMinutes: 1 }, { ...CONFIG, token: 'x' }]) assert.throws(() => checkConfig(bad), /config\.json/);
   assert.throws(() => readConfig(fileURLToPath(new URL('../config.example.json', import.meta.url))), /channelId must be/); assert.throws(() => readConfig('none.json'), /cannot be read \(ENOENT\)/);
 });
 test('the token: from a file only, and never in a message or in the log', () => {
@@ -199,7 +220,7 @@ test('bot.mjs: check looks only, test posts once, run watches, an administrator 
     assert.match(admin.text, /WARN: the bot holds Administrator/); assert.equal(adminTest.code, 1); assert.deepEqual(adminTest.sent, []);
     assert.equal(wrong.code, 1); assert.equal(usage.code, 78);
     const run = await start([], {}, /X: watched from now on/);
-    assert.match(run.text, /started: Medium @yourname and X @yourname, every 60 minutes/); assert.deepEqual(run.sent, []); assert.ok(existsSync(at('state/state.json')));
+    assert.match(run.text, /started: Medium @yourname, X @yourname, every 60 minutes/); assert.deepEqual(run.sent, []); assert.ok(existsSync(at('state/state.json')));
     writeFileSync(at('state/state.json'), JSON.stringify({ x: { account: '4242', ready: true, after: 0, seen: [] } }));
     const refused = await start([], { FAKE_401: '1' }); assert.equal(refused.code, 78, refused.text); assert.match(refused.text, /token is not accepted/);
     for (const r of [check, once, admin, wrong, run, refused]) assert.ok(!r.text.includes(TOKEN));
